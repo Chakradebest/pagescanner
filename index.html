@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#a8231b">
+<title>Book Scanner</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+/* VOICE: a quiet working tool for someone standing over a book, phone in one hand.
+   IDEA: a bindery bench — pages laid out in order, each stamped when read.
+   PICTURE: full-screen camera with one big shutter; then the grid of page thumbnails with live stamps.
+   COLOUR and TYPE: paper white / deep ink, bookcloth red accent; Georgia titles, system UI text.
+   LAYOUT: title + options, page grid, chapters, export — one column, sticky shutter bar on phones. */
+:root{color-scheme:light dark;--bg:#fbfaf7;--card:#fff;--ink:#17181c;--mute:#5d5f67;--line:#e2e0da;--red:#a8231b;--redbg:#a8231b;--ok:#2f6b3a}
+@media(prefers-color-scheme:dark){:root{--bg:#15161a;--card:#1e2026;--ink:#ecebe6;--mute:#a2a4ab;--line:#2e3038;--red:#ff7a6e;--redbg:#c4372c;--ok:#7fd08d}}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1100px;margin:0 auto}
+h1{font:700 clamp(30px,6vw,44px)/1.05 Georgia,"Times New Roman",serif;margin:0 0 6px}
+h2{font:700 22px/1.2 Georgia,serif;margin:0 0 10px}
+p{margin:0 0 10px;max-width:68ch}.mute{color:var(--mute)}.small{font-size:14px}
+input[type=text],textarea,select{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+select{width:auto;min-height:44px}
+textarea{min-height:34vh;line-height:1.5}
+button,.btn{font:700 16px/1.1 inherit;font-family:inherit;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;position:relative;text-align:center}
+button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.pri{background:var(--redbg)!important;color:#fff!important;border-color:transparent!important}
+button:disabled{opacity:.45;cursor:default}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.bar{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+.big{min-height:62px;font-size:18px;white-space:nowrap;padding:0 12px}
+.opts{display:flex;flex-wrap:wrap;gap:4px 18px;margin:12px 0 4px;align-items:center}
+.opts label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.opts input[type=checkbox]{width:22px;height:22px;accent-color:var(--redbg)}
+.stat{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;margin:10px 0}
+.stat b{font:700 26px/1 Georgia,serif;margin-right:6px;font-variant-numeric:tabular-nums}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;background:var(--redbg);width:0;transition:width .3s}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:12px;margin-top:8px}
+.pg{background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;padding:0;min-height:0;display:block;text-align:left;font-weight:400}
+.pg img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--line)}
+.pg .cap{display:flex;justify-content:space-between;gap:4px;padding:6px 8px;font-size:13px}
+.pg .ch{position:absolute;left:6px;top:6px;right:6px;background:var(--redbg);color:#fff;font-size:12px;line-height:1.25;padding:3px 6px;border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-done{color:var(--ok)}.s-error{color:var(--red)}.s-reading,.s-queued{color:var(--mute)}
+.s-reading::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.2}}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:28px 18px;text-align:center;color:var(--mute);grid-column:1/-1}
+.empty svg{width:120px;height:90px;display:block;margin:0 auto 10px}
+.chl{list-style:none;padding:0;margin:0}
+.chl li{display:grid;grid-template-columns:4em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.chl .n{color:var(--mute);font-variant-numeric:tabular-nums;text-align:right}
+.chl button{min-height:44px;padding:0 12px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.note{border-left:4px solid var(--redbg);background:var(--card);padding:10px 14px;border-radius:6px;margin:10px 0;font-size:15px}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}
+.sheet.open{display:flex}
+.sheet .box{background:var(--bg);width:min(760px,100%);max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px max(4vw,14px) calc(18px + env(safe-area-inset-bottom))}
+.sheet img{max-width:100%;max-height:34vh;display:block;margin:0 auto 10px;border-radius:6px}
+.sheet label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+/* camera */
+#cam{position:fixed;inset:0;z-index:30;background:#000;display:none;flex-direction:column;color:#fff}
+#cam.open{display:flex}
+#cam video{flex:1;min-height:0;width:100%;object-fit:contain;background:#000}
+#cam .top{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;background:linear-gradient(#000a,#0000)}
+#cam .top button{background:#0008;color:#fff;border-color:#fff4;min-height:44px;font-size:15px}
+#cam .top button[aria-pressed=true]{background:#fff;color:#000}
+#cam .hint{position:absolute;left:0;right:0;bottom:calc(130px + env(safe-area-inset-bottom));text-align:center;font-size:16px;text-shadow:0 1px 3px #000}
+#cam .hint span{background:#000a;padding:6px 12px;border-radius:20px}
+#cam .bot{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:14px 18px calc(18px + env(safe-area-inset-bottom));gap:10px}
+#shutter{width:84px;height:84px;border-radius:50%;background:#fff;border:6px solid #fff;box-shadow:inset 0 0 0 4px #000;min-height:0;padding:0}
+#shutter:active{transform:scale(.94)}
+#last{width:54px;height:72px;object-fit:cover;border-radius:6px;border:2px solid #fff6;background:#222;justify-self:start}
+#camDone{justify-self:end;background:var(--redbg);color:#fff;border:0}
+#count{font-size:13px;opacity:.85;text-align:center}
+#flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .25s}
+@media(prefers-reduced-motion:reduce){.s-reading::before{animation:none}#flash{transition:none}}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Book Scanner</h1>
+  <p class="mute">Photograph each page. Text is read on your phone as you go: free, private, works offline. Export a PDF where you can copy any text and jump to any chapter.</p>
+  <input type="text" id="title" placeholder="Book title (used for the PDF name)" aria-label="Book title">
+  <div class="opts">
+    <label><input type="checkbox" id="spread"> Two pages per photo (open book)</label>
+    <label><input type="checkbox" id="enhance" checked> Clean up pages (grey, sharper, smaller PDF)</label>
+    <label>Language <select id="lang" aria-label="Book language"></select></label>
+  </div>
+  <div id="warn"></div>
+  <div class="stat" id="stat"></div>
+  <div class="prog" id="progW" hidden><i id="prog"></i></div>
+  <p class="mute small" id="engine"></p>
+  <div class="row" id="ctl"></div>
+  <div id="grid" class="grid"></div>
+</main>
+
+<section class="band">
+  <h2>Chapters</h2>
+  <p class="mute small">Found from large headings and words like “Chapter” or “Part”. Fix a name, or tap any page to mark a chapter start. Each chapter becomes a bookmark and a clickable contents entry in the PDF.</p>
+  <ul class="chl" id="chl"></ul>
+</section>
+
+<section class="band">
+  <h2>Export</h2>
+  <div class="row">
+    <button class="pri" id="pdf">Save searchable PDF</button>
+    <button id="txt">Save text (.txt)</button>
+    <button id="copy">Copy all text</button>
+    <button id="clear">Start a new book</button>
+  </div>
+  <p class="small" id="out" style="margin-top:10px" role="status"></p>
+  <p class="mute small">Tips: fill the frame with the page, hold the phone flat above it, and use even light (turn on the torch if it is dim). With <b>Auto</b> on, just turn the page and hold still: it shoots by itself.</p>
+</section>
+
+<div class="bar"><div class="in">
+  <button class="pri big" id="openCam">Scan pages</button>
+  <label class="btn big">Add photos<input type="file" id="pick" accept="image/*" multiple></label>
+</div></div>
+
+<div id="cam" role="dialog" aria-modal="true" aria-label="Camera">
+  <video id="video" playsinline muted></video>
+  <div id="flash"></div>
+  <div class="top">
+    <button id="auto" aria-pressed="false">Auto</button>
+    <span id="count"></span>
+    <button id="torch" aria-pressed="false" hidden>Torch</button>
+  </div>
+  <div class="hint"><span id="hint">Tap the white button to take a page</span></div>
+  <div class="bot">
+    <img id="last" alt="">
+    <button id="shutter" aria-label="Take photo"></button>
+    <button id="camDone">Done</button>
+  </div>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Page">
+  <div class="box">
+    <img id="sImg" alt="Page photo">
+    <label for="sCh">Chapter starting on this page (leave empty if none)</label>
+    <input type="text" id="sCh">
+    <label for="sTx">Recognised text (edits change the .txt and copied text; the PDF keeps what was read)</label>
+    <textarea id="sTx"></textarea>
+    <div class="row">
+      <button class="pri" id="sSave">Save</button>
+      <button id="sRot">Rotate &amp; re-read</button>
+      <button id="sRe">Re-read</button>
+      <button id="sL">Move earlier</button>
+      <button id="sR">Move later</button>
+      <button id="sDel">Delete page</button>
+      <button id="sX">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="vendor/tesseract.min.js"></script>
+<script src="vendor/pdf-lib.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
