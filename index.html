@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book Scanner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,600;7..72,700&family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a quiet working tool for someone standing over a book, phone in one hand.
+   IDEA: a bindery bench — pages laid out in order, each stamped when read.
+   PICTURE: the growing grid of page thumbnails with live reading stamps, under one big shutter.
+   COLOUR and TYPE: paper white / deep ink, bookcloth red accent; Literata titles, Atkinson Hyperlegible UI.
+   LAYOUT: title + book name, shutter bar, page grid, chapters, export — one column, sticky shutter on phones. */
+:root{color-scheme:light dark;--bg:light-dark(#fbfaf7,#15161a);--card:light-dark(#fff,#1e2026);--ink:light-dark(#17181c,#ecebe6);--mute:light-dark(#62646c,#a2a4ab);--line:light-dark(#e2e0da,#2e3038);--red:light-dark(#a8231b,#ff7a6e);--redbg:light-dark(#a8231b,#c4372c);--ok:light-dark(#2f6b3a,#7fd08d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(18px,3vw,40px) max(4vw,14px);max-width:1240px;margin:0 auto}
+h1{font:700 clamp(30px,6vw,46px)/1.05 Literata,Georgia,serif;margin:0 0 6px;text-wrap:balance}
+h2{font:600 22px/1.2 Literata,Georgia,serif;margin:0 0 10px}
+p{margin:0 0 10px;max-width:68ch}.mute{color:var(--mute)}.small{font-size:14px}
+input[type=text],textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:40vh;line-height:1.5}
+button,.btn{font:700 16px/1 inherit;font-family:inherit;min-height:48px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:focus-visible,.btn:focus-within,input:focus-visible,textarea:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+button.pri,.btn.pri{background:var(--redbg);color:#fff;border-color:transparent}
+button:disabled{opacity:.45;cursor:default}
+.btn input{position:absolute;width:1px;height:1px;opacity:0}
+.bar{position:sticky;bottom:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-top:1px solid var(--line);padding:10px max(4vw,14px) calc(10px + env(safe-area-inset-bottom))}
+.bar .in{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:1.5fr 1fr;gap:10px}
+.shoot{min-height:64px;font-size:18px;white-space:nowrap;padding:0 12px}
+.opts{display:flex;flex-wrap:wrap;gap:8px 18px;margin:12px 0 4px}
+.opts label{display:flex;align-items:center;gap:8px;min-height:44px;font-size:15px}
+.opts input{width:22px;height:22px;accent-color:var(--redbg)}
+.stat{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:15px;margin:10px 0}
+.stat b{font:700 26px/1 Literata,serif;margin-right:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;margin-top:8px}
+.pg{position:relative;background:var(--card);border:1px solid var(--line);border-radius:8px;overflow:hidden;cursor:pointer;padding:0;min-height:0;display:block;text-align:left;font-weight:400}
+.pg img{display:block;width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--line)}
+.pg .cap{display:flex;justify-content:space-between;gap:4px;padding:6px 8px;font-size:13px}
+.pg .ch{position:absolute;left:6px;top:6px;right:6px;background:var(--redbg);color:#fff;font-size:12px;line-height:1.25;padding:3px 6px;border-radius:5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.s-done{color:var(--ok)}.s-error{color:var(--red)}.s-reading{color:var(--mute)}
+.s-reading::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:currentColor;margin-right:5px;animation:pulse 1s infinite alternate}
+@keyframes pulse{to{opacity:.2}}@media(prefers-reduced-motion:reduce){.s-reading::before{animation:none}}
+.empty{border:2px dashed var(--line);border-radius:14px;padding:28px 18px;text-align:center;color:var(--mute)}
+.empty svg{width:120px;height:90px;display:block;margin:0 auto 10px}
+.chl{list-style:none;padding:0;margin:0}
+.chl li{display:grid;grid-template-columns:4em minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.chl .n{color:var(--mute);font-variant-numeric:tabular-nums;text-align:right}
+.chl button{min-height:44px;padding:0 12px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.note{border-left:4px solid var(--redbg);background:var(--card);padding:10px 14px;border-radius:6px;margin:10px 0;font-size:15px}
+.sheet{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.55);display:none;align-items:flex-end;justify-content:center}
+.sheet.open{display:flex}
+.sheet .box{background:var(--bg);width:min(760px,100%);max-height:94vh;overflow:auto;border-radius:16px 16px 0 0;padding:18px max(4vw,14px) calc(18px + env(safe-area-inset-bottom))}
+.sheet img{max-width:100%;max-height:34vh;display:block;margin:0 auto 10px;border-radius:6px}
+.sheet label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+.prog{height:8px;border-radius:4px;background:var(--line);overflow:hidden;margin:8px 0}.prog i{display:block;height:100%;background:var(--redbg);width:0;transition:width .3s}
+</style>
+</head>
+<body>
+<main class="band">
+  <h1>Book Scanner</h1>
+  <p class="mute">Photograph each page. The text is read as you go. Export a PDF where you can copy any text and jump to any chapter.</p>
+  <input type="text" id="title" placeholder="Book title (used for the PDF name)" aria-label="Book title">
+  <div class="opts">
+    <label><input type="checkbox" id="spread"> Two pages per photo (open book)</label>
+    <label><input type="checkbox" id="enhance" checked> Clean up pages (grey, high contrast, smaller PDF)</label>
+    <label><input type="checkbox" id="fast"> Faster reading (slightly less accurate)</label>
+  </div>
+  <div id="warn"></div>
+  <div class="stat" id="stat"></div>
+  <div class="prog" id="progW" hidden><i id="prog"></i></div>
+  <div class="row" id="ctl"></div>
+  <div id="grid" class="grid"></div>
+</main>
+
+<section class="band">
+  <h2>Chapters</h2>
+  <p class="mute small">Chapters are found as pages are read. Fix a name or add one. Each chapter becomes a bookmark and a clickable contents entry in the PDF.</p>
+  <ul class="chl" id="chl"></ul>
+</section>
+
+<section class="band">
+  <h2>Export</h2>
+  <div class="row">
+    <button class="pri" id="pdf">Save searchable PDF</button>
+    <button id="txt">Save text (.txt)</button>
+    <button id="copy">Copy all text</button>
+    <button id="clear">Start a new book</button>
+  </div>
+  <p class="mute small" id="out" style="margin-top:10px"></p>
+  <p class="mute small">Tip: for speed, take every photo with your phone's own camera first, then use <b>Add photos</b> to load them all at once. Hold the phone parallel to the page with even light. If saving the file does nothing in the Claude app, open this page in Chrome on claude.ai.</p>
+</section>
+
+<div class="bar"><div class="in">
+  <label class="btn pri shoot">Shoot page<input type="file" id="cam" accept="image/*" capture="environment"></label>
+  <label class="btn shoot">Add photos<input type="file" id="pick" accept="image/*" multiple></label>
+</div></div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Page">
+  <div class="box">
+    <img id="sImg" alt="Page photo">
+    <label for="sCh">Chapter starting on this page (leave empty if none)</label>
+    <input type="text" id="sCh">
+    <label for="sTx">Recognised text</label>
+    <textarea id="sTx"></textarea>
+    <div class="row">
+      <button class="pri" id="sSave">Save</button>
+      <button id="sRot">Rotate &amp; re-read</button>
+      <button id="sRe">Re-read</button>
+      <button id="sL">Move earlier</button>
+      <button id="sR">Move later</button>
+      <button id="sDel">Delete page</button>
+      <button id="sX">Close</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const S = { pages: [], paused: false };
+let sample = null, dl = null, sampleState = 'wait', active = 0, seq = Date.now(), openId = null;
+const MAX = 2;
+
+/* ---------- storage (best effort, so a reload does not lose a book) ---------- */
+let dbp = null;
+try { dbp = new Promise((res, rej) => { const r = indexedDB.open('bookscan', 1); r.onupgradeneeded = () => r.result.createObjectStore('p', { keyPath: 'id' }); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); dbp.catch(() => {}); } catch (e) {}
+async function store(fn) { try { const db = await dbp; const tx = db.transaction('p', 'readwrite'); fn(tx.objectStore('p')); } catch (e) {} }
+function persist(p) { store(o => o.put({ id: p.id, blob: p.blob, w: p.w, h: p.h, status: p.status === 'done' ? 'done' : 'queued', text: p.text, chapter: p.chapter, order: S.pages.indexOf(p) })); }
+function persistOrder() { S.pages.forEach(persist); try { localStorage.bookTitle = $('#title').value; } catch (e) {} }
+async function load() {
+  try { $('#title').value = localStorage.bookTitle || ''; } catch (e) {}
+  try {
+    const db = await dbp; const all = await new Promise((res, rej) => { const r = db.transaction('p').objectStore('p').getAll(); r.onsuccess = () => res(r.result); r.onerror = rej; });
+    all.sort((a, b) => a.order - b.order);
+    for (const r of all) S.pages.push({ ...r, url: URL.createObjectURL(r.blob) });
+    if (S.pages.some(p => p.status === 'queued')) S.paused = true;
+  } catch (e) {}
+  render();
+}
+
+/* ---------- image preparation ---------- */
+const canvasOf = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+const toBlob = (c, q = 0.85) => new Promise(r => c.toBlob(r, 'image/jpeg', q));
+function enhance(ctx, w, h) {
+  const im = ctx.getImageData(0, 0, w, h), d = im.data, hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) { const g = (d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8; d[i] = g; hist[g]++; }
+  const n = w * h; let lo = 0, hi = 255, acc = 0;
+  for (; lo < 255; lo++) { acc += hist[lo]; if (acc > n * 0.01) break; }
+  acc = 0; for (; hi > 0; hi--) { acc += hist[hi]; if (acc > n * 0.04) break; }
+  const span = Math.max(30, hi - lo), lut = new Uint8ClampedArray(256);
+  for (let v = 0; v < 256; v++) lut[v] = Math.round(Math.pow(Math.min(1, Math.max(0, (v - lo) / span)), 1.25) * 255);
+  for (let i = 0; i < d.length; i += 4) { const g = lut[d[i]]; d[i] = d[i + 1] = d[i + 2] = g; }
+  ctx.putImageData(im, 0, 0);
+}
+async function crop(src, sx, sy, sw, sh, max, enh, rot = 0) {
+  const k = Math.min(1, max / Math.max(sw, sh)), w = Math.round(sw * k), h = Math.round(sh * k);
+  const c = rot % 180 ? canvasOf(h, w) : canvasOf(w, h), ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.save(); ctx.translate(c.width / 2, c.height / 2); ctx.rotate(rot * Math.PI / 180);
+  ctx.drawImage(src, sx, sy, sw, sh, -w / 2, -h / 2, w, h); ctx.restore();
+  if (enh) enhance(ctx, c.width, c.height);
+  return { blob: await toBlob(c, enh ? 0.78 : 0.85), w: c.width, h: c.height };
+}
+async function addFiles(files) {
+  for (const f of files) {
+    let bmp; try { bmp = await createImageBitmap(f, { imageOrientation: 'from-image' }); } catch (e) { note('One photo could not be opened. Use JPEG or PNG photos.'); continue; }
+    const spread = $('#spread').checked, enh = $('#enhance').checked, W = bmp.width, H = bmp.height;
+    const parts = spread ? [[0, 0, W / 2, H], [W / 2, 0, W / 2, H]] : [[0, 0, W, H]];
+    for (const r of parts) {
+      const img = await crop(bmp, ...r, 2200, enh);
+      const p = { id: 'p' + (seq++), ...img, url: URL.createObjectURL(img.blob), status: 'queued', text: '', chapter: '' };
+      S.pages.push(p); persist(p);
+    }
+    bmp.close && bmp.close(); render(); pump();
+  }
+}
+$('#cam').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+$('#pick').onchange = e => { addFiles([...e.target.files]); e.target.value = ''; };
+
+/* ---------- reading (OCR by Claude vision) ---------- */
+async function ocrImages(p) {
+  // Tall pages go as two overlapping halves so small print keeps its detail.
+  if (p.h < 1300) return [p.blob];
+  const bmp = await createImageBitmap(p.blob), t = Math.round(p.h * 0.56), b = Math.round(p.h * 0.44);
+  const out = [(await crop(bmp, 0, 0, p.w, t, 2000, false)).blob, (await crop(bmp, 0, b, p.w, p.h - b, 2000, false)).blob];
+  bmp.close && bmp.close(); return out;
+}
+function prompt(two) {
+  return `You are a precise OCR engine. Transcribe the photographed book page.
+${two ? 'Image 1 is the TOP part and image 2 the BOTTOM part of the SAME page. They overlap by a few lines: merge them and never repeat the overlapping lines.\n' : ''}Rules:
+- Copy every word of the page's text exactly as printed, in reading order (for two columns: left column first). Do not summarise, correct spelling, modernise, translate or add anything.
+- Re-join words hyphenated across line breaks. Join the lines of one paragraph into a single line. Separate paragraphs with one blank line. Headings are their own paragraph.
+- Leave out the running header/footer (book or chapter name repeated at the page edge) and the printed page number; give the page number separately.
+- Keep footnotes at the end, after a blank line. Keep captions.
+- If a new chapter, part, or major section STARTS on this page (e.g. "Chapter 7", "PART TWO", "7  The River", "Prologue", "Introduction", a large title near the top), set "chapter" to its title as printed, combining number and name, e.g. "Chapter 7: The River". Otherwise null.
+- If parts of the page are cut off or blurry, transcribe what is readable. If there is no text, use "".
+Reply with only JSON: {"chapter": string or null, "pageNumber": string or null, "text": string}`;
+}
+async function ocr(p) {
+  p.status = 'reading'; p.err = ''; render();
+  try {
+    const imgs = await ocrImages(p);
+    const fast = $('#fast').checked;
+    const r = await sample.json(prompt(imgs.length === 2), { images: imgs, modelTier: fast ? 'quick' : 'default', ...(fast ? {} : { effort: 'low' }) });
+    if (!S.pages.includes(p)) return;
+    p.text = String(r?.text ?? '').trim();
+    if (!p.chapterEdited) p.chapter = r?.chapter ? String(r.chapter).trim() : '';
+    p.pageNumber = r?.pageNumber ? String(r.pageNumber) : '';
+    p.status = 'done';
+  } catch (e) {
+    p.status = 'error'; const c = e && e.code;
+    p.err = c === 'invalid_json' ? 'Could not read' : c === 'image_rejected' ? 'Photo rejected' : c === 'refused' ? 'Refused' : 'Failed';
+    if (c === 'rate_limited') { S.paused = true; note(e.reason === 'usage_limit' ? 'You have reached your Claude usage limit. Pages are kept; tap Resume reading later.' : 'Too many pages at once. Paused for a moment; tap Resume reading.'); setTimeout(() => { if (S.paused) { S.paused = false; pump(); } }, 20000); }
+    if (['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'images_unavailable', 'capability_removed'].includes(c)) { sampleState = 'off'; S.paused = true; }
+    if (c === 'session_expired') { S.paused = true; note('Please sign in to Claude again, then tap Resume reading.'); }
+  }
+  persist(p); render();
+}
+function pump() {
+  if (sampleState !== 'on' || S.paused) return;
+  while (active < MAX) {
+    const p = S.pages.find(x => x.status === 'queued'); if (!p) break;
+    active++; ocr(p).finally(() => { active--; pump(); });
+  }
+}
+
+/* ---------- UI ---------- */
+function note(t) { $('#warn').innerHTML = `<div class="note">${esc(t)}</div>`; }
+function render() {
+  const P = S.pages, done = P.filter(p => p.status === 'done').length, q = P.filter(p => p.status === 'queued' || p.status === 'reading').length, err = P.filter(p => p.status === 'error').length;
+  $('#stat').innerHTML = `<span><b>${P.length}</b>pages</span><span><b>${done}</b>read</span>${q ? `<span><b>${q}</b>waiting</span>` : ''}${err ? `<span class="s-error"><b>${err}</b>failed</span>` : ''}`;
+  $('#progW').hidden = !P.length; $('#prog').style.width = P.length ? (done / P.length * 100) + '%' : 0;
+  let ctl = '';
+  if (S.paused && q) ctl += `<button class="pri" id="resume">Resume reading</button>`;
+  if (err) ctl += `<button id="retry">Retry failed pages</button>`;
+  $('#ctl').innerHTML = ctl;
+  if (sampleState === 'off') note('Text reading is not available here. Open this page on claude.ai while signed in, and allow it to use Claude when asked. You can still save a PDF of the images.');
+  $('#grid').innerHTML = P.length ? P.map((p, i) => `<button class="pg" data-id="${p.id}" aria-label="Page ${i + 1}">${p.chapter ? `<span class="ch">${esc(p.chapter)}</span>` : ''}<img src="${p.url}" alt=""><span class="cap"><span>${i + 1}</span><span class="s-${p.status}">${p.status === 'done' ? 'Read' : p.status === 'reading' ? 'Reading' : p.status === 'error' ? esc(p.err || 'Failed') : 'Waiting'}</span></span></button>`).join('')
+    : `<div class="empty" style="grid-column:1/-1"><svg viewBox="0 0 120 90" aria-hidden="true"><path d="M60 18C46 10 26 9 8 12v66c18-3 38-2 52 6 14-8 34-9 52-6V12C94 9 74 10 60 18Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M60 18v66" stroke="currentColor" stroke-width="3"/><path d="M18 26h30M18 36h32M18 46h28M18 56h31M70 26h32M70 36h30M70 46h32M70 56h26" stroke="currentColor" stroke-width="2" opacity=".5"/></svg>No pages yet. Tap <b>Shoot page</b> below to photograph the first page.</div>`;
+  const ch = P.map((p, i) => p.chapter ? { t: p.chapter, i, id: p.id } : null).filter(Boolean);
+  $('#chl').innerHTML = ch.length ? ch.map(c => `<li><span class="n">p. ${c.i + 1}</span><span>${esc(c.t)}</span><button data-ch="${c.id}">Edit</button></li>`).join('') : `<li class="mute small" style="display:block">None found yet. Tap any page to mark a chapter start.</li>`;
+  $('#pdf').disabled = $('#txt').disabled = $('#copy').disabled = !P.length;
+}
+$('#ctl').onclick = e => {
+  if (e.target.id === 'resume') { S.paused = false; $('#warn').innerHTML = ''; pump(); }
+  if (e.target.id === 'retry') { S.pages.forEach(p => { if (p.status === 'error') p.status = 'queued'; }); S.paused = false; render(); pump(); }
+};
+$('#grid').onclick = e => { const b = e.target.closest('.pg'); if (b) openSheet(b.dataset.id); };
+$('#chl').onclick = e => { const b = e.target.closest('[data-ch]'); if (b) openSheet(b.dataset.ch, true); };
+$('#title').oninput = () => { try { localStorage.bookTitle = $('#title').value; } catch (e) {} };
+
+const cur = () => S.pages.find(p => p.id === openId);
+function openSheet(id, focusCh) {
+  openId = id; const p = cur(); if (!p) return;
+  $('#sImg').src = p.url; $('#sCh').value = p.chapter || ''; $('#sTx').value = p.text || '';
+  $('#sheet').classList.add('open'); (focusCh ? $('#sCh') : $('#sSave')).focus();
+}
+const closeSheet = () => { $('#sheet').classList.remove('open'); openId = null; };
+$('#sX').onclick = closeSheet;
+$('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeSheet(); });
+$('#sSave').onclick = () => { const p = cur(); if (!p) return; p.text = $('#sTx').value; if (p.chapter !== $('#sCh').value.trim()) p.chapterEdited = true; p.chapter = $('#sCh').value.trim(); persist(p); render(); closeSheet(); };
+$('#sRe').onclick = () => { const p = cur(); if (!p) return; p.status = 'queued'; p.chapterEdited = false; S.paused = false; closeSheet(); render(); pump(); };
+$('#sRot').onclick = async () => {
+  const p = cur(); if (!p) return; closeSheet();
+  const bmp = await createImageBitmap(p.blob), img = await crop(bmp, 0, 0, p.w, p.h, 2200, false, 90);
+  URL.revokeObjectURL(p.url); Object.assign(p, img, { url: URL.createObjectURL(img.blob), status: 'queued', chapterEdited: false });
+  S.paused = false; persist(p); render(); pump();
+};
+const move = d => { const p = cur(), i = S.pages.indexOf(p), j = i + d; if (!p || j < 0 || j >= S.pages.length) return; S.pages.splice(i, 1); S.pages.splice(j, 0, p); persistOrder(); render(); };
+$('#sL').onclick = () => move(-1); $('#sR').onclick = () => move(1);
+$('#sDel').onclick = () => { const p = cur(); if (!p) return; S.pages.splice(S.pages.indexOf(p), 1); store(o => o.delete(p.id)); URL.revokeObjectURL(p.url); closeSheet(); persistOrder(); render(); };
+let armed = 0;
+$('#clear').onclick = () => {
+  if (Date.now() - armed > 4000) { armed = Date.now(); $('#clear').textContent = 'Tap again to delete all pages'; setTimeout(() => $('#clear').textContent = 'Start a new book', 4000); return; }
+  S.pages.forEach(p => URL.revokeObjectURL(p.url)); S.pages = []; store(o => o.clear()); $('#title').value = ''; persistOrder(); $('#clear').textContent = 'Start a new book'; render();
+};
+
+/* ---------- export ---------- */
+const bookName = () => ($('#title').value.trim() || 'Scanned book').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 120);
+function allText() {
+  return S.pages.map((p, i) => (p.chapter ? `\n\n${p.chapter.toUpperCase()}\n\n` : '') + (p.text || '')).join('\n\n').replace(/\n{4,}/g, '\n\n\n').trim();
+}
+async function save(filename, data) {
+  if (!dl) { $('#out').textContent = 'Saving files is not available here. Open this page in Chrome on claude.ai, or use Copy all text.'; return; }
+  try { await dl.save({ filename, data }); $('#out').textContent = 'Saved ' + filename + '.'; }
+  catch (e) {
+    $('#out').textContent = e.code === 'declined' ? 'Save cancelled.' : e.code === 'host_unavailable' ? 'This app cannot save files. Open this page in Chrome (claude.ai) to save it.' : e.code === 'rate_limited' ? 'A save is already waiting for your answer.' : 'Could not save the file (' + (e.code || 'error') + ').';
+  }
+}
+$('#txt').onclick = () => save(bookName() + '.txt', allText());
+$('#copy').onclick = async () => { try { await navigator.clipboard.writeText(allText()); $('#out').textContent = 'All text copied.'; } catch (e) { $('#out').textContent = 'Copy was blocked here. Use Save text instead.'; } };
+$('#pdf').onclick = async () => {
+  const b = $('#pdf'); b.disabled = true; b.textContent = 'Building PDF…';
+  try { const bytes = await buildPdf(n => b.textContent = `Building PDF… ${n}/${S.pages.length}`); await save(bookName() + '.pdf', new Blob([bytes], { type: 'application/pdf' })); }
+  catch (e) { $('#out').textContent = 'Could not build the PDF: ' + (e.message || e); }
+  b.disabled = false; b.textContent = 'Save searchable PDF';
+};
+
+async function buildPdf(progress) {
+  const L = window.PDFLib; if (!L) throw new Error('PDF library did not load; check your connection and reload.');
+  const doc = await L.PDFDocument.create(), ctx = doc.context;
+  doc.setTitle(bookName()); doc.setCreator('Book Scanner'); doc.setProducer('Book Scanner');
+  const font = await doc.embedFont(L.StandardFonts.TimesRoman), hb = await doc.embedFont(L.StandardFonts.HelveticaBold), hr = await doc.embedFont(L.StandardFonts.Helvetica);
+  const okSets = new Map();
+  const clean = (f, s) => {
+    if (!okSets.has(f)) okSets.set(f, new Set(f.getCharacterSet()));
+    const ok = okSets.get(f), map = { '‐': '-', '‑': '-', '‒': '-', '−': '-', ' ': ' ', ' ': ' ', ' ': ' ', '′': "'", '″': '"', ' ': ' ', '\n': '\n', 'ł': 'l', 'Ł': 'L', 'đ': 'd', 'Đ': 'D', 'ı': 'i', 'ħ': 'h' };
+    return [...s].map(ch => ok.has(ch.codePointAt(0)) ? ch : map[ch] ?? ([...ch.normalize('NFKD')].filter(c => ok.has(c.codePointAt(0))).join('') || '?')).join('');
+  };
+  const wrap = (f, text, size, maxW) => {
+    const out = [];
+    for (const para of text.split('\n')) {
+      const words = para.split(/\s+/).filter(Boolean); if (!words.length) { out.push(''); continue; }
+      let line = '';
+      for (const w of words) { const t = line ? line + ' ' + w : w; if (line && f.widthOfTextAtSize(t, size) > maxW) { out.push(line); line = w; } else line = t; }
+      out.push(line);
+    }
+    return out;
+  };
+  const chapters = S.pages.map((p, i) => p.chapter ? { t: clean(hr, p.chapter), i } : null).filter(Boolean);
+  const PER = 28, tocPages = [];
+  if (chapters.length) for (let k = 0; k < Math.ceil(chapters.length / PER); k++) tocPages.push(doc.addPage([612, 792]));
+  const refs = [];
+  for (let i = 0; i < S.pages.length; i++) {
+    const p = S.pages[i], img = await doc.embedJpg(await p.blob.arrayBuffer());
+    const W = 612, H = Math.round(612 * p.h / p.w), pg = doc.addPage([W, H]);
+    pg.drawImage(img, { x: 0, y: 0, width: W, height: H });
+    const text = clean(font, (p.text || '').replace(/\r/g, '').replace(/\n{2,}/g, '\n'));
+    if (text.trim()) {
+      const m = 36, maxW = W - 2 * m; let size = 12, lines;
+      for (; size > 3; size -= 0.5) { lines = wrap(font, text, size, maxW); if (lines.length * size * 1.2 <= H - 2 * m) break; }
+      pg.pushOperators(L.pushGraphicsState(), L.setTextRenderingMode(L.TextRenderingMode.Invisible));
+      pg.drawText(lines.join('\n'), { x: m, y: H - m - size, size, font, lineHeight: size * 1.2 });
+      pg.pushOperators(L.popGraphicsState());
+    }
+    refs.push(pg.ref); progress(i + 1);
+    if (i % 8 === 7) await new Promise(r => setTimeout(r));
+  }
+  if (chapters.length) {
+    tocPages.forEach((tp, k) => {
+      let y = 792 - 72;
+      if (k === 0) { tp.drawText(clean(hb, bookName()), { x: 64, y, size: 20, font: hb, maxWidth: 484 }); y -= 36; tp.drawText('Contents', { x: 64, y, size: 14, font: hb }); y -= 30; }
+      for (const c of chapters.slice(k * PER, (k + 1) * PER)) {
+        let t = c.t; while (t.length > 3 && hr.widthOfTextAtSize(t, 12) > 410) t = t.slice(0, -2);
+        if (t !== c.t) t = t.trimEnd() + '…';
+        const num = String(c.i + 1 + tocPages.length);
+        tp.drawText(t, { x: 64, y, size: 12, font: hr, color: L.rgb(0.1, 0.2, 0.55) });
+        tp.drawText(num, { x: 548 - hr.widthOfTextAtSize(num, 12), y, size: 12, font: hr });
+        const a = ctx.obj({ Type: 'Annot', Subtype: 'Link', Rect: [60, y - 4, 552, y + 14], Border: [0, 0, 0], Dest: [refs[c.i], 'XYZ', null, null, null] });
+        tp.node.addAnnot(ctx.register(a));
+        y -= 22;
+      }
+    });
+    // Bookmarks (the side panel in any PDF reader)
+    const outRef = ctx.nextRef(), items = [{ t: 'Contents', ref: tocPages[0].ref }, ...chapters.map(c => ({ t: c.t, ref: refs[c.i] }))], ir = items.map(() => ctx.nextRef());
+    items.forEach((it, k) => {
+      const d = { Title: L.PDFHexString.fromText(it.t), Parent: outRef, Dest: [it.ref, 'XYZ', null, null, null] };
+      if (k > 0) d.Prev = ir[k - 1]; if (k < items.length - 1) d.Next = ir[k + 1];
+      ctx.assign(ir[k], ctx.obj(d));
+    });
+    ctx.assign(outRef, ctx.obj({ Type: 'Outlines', First: ir[0], Last: ir[ir.length - 1], Count: items.length }));
+    doc.catalog.set(L.PDFName.of('Outlines'), outRef);
+    doc.catalog.set(L.PDFName.of('PageMode'), L.PDFName.of('UseOutlines'));
+  }
+  return doc.save();
+}
+window.__bs = { S, buildPdf, render };
+
+/* ---------- start ---------- */
+load();
+if (window.claude && claude.use) {
+  claude.use('downloads').then(d => { dl = d; }).catch(() => {});
+  claude.use('sample').then(async s => {
+    if (!s) { sampleState = 'off'; render(); return; }
+    const lim = await s.limits().catch(() => null);
+    if (!lim || !lim.images) { sampleState = 'off'; render(); return; }
+    sample = s; sampleState = 'on'; render(); pump();
+  }).catch(() => { sampleState = 'off'; render(); });
+} else { sampleState = 'off'; render(); }
+}
+</script>
+</body>
+</html>
